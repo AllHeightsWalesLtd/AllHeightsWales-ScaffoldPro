@@ -1,0 +1,150 @@
+// ScaffoldOS — core schema (Phase 1: tenancy, auth, RBAC, audit).
+// Feature modules (CRM, estimator, jobs, …) are added in later phases.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy
+// ---------------------------------------------------------------------------
+
+/// A tenant is a scaffolding company using ScaffoldOS. Every tenant-owned
+/// record carries a tenantId and is isolated by the data-access layer.
+model Tenant {
+  id        String       @id @default(cuid())
+  name      String
+  slug      String       @unique
+  status    TenantStatus @default(ACTIVE)
+  // Branding / config placeholders for later phases (kept minimal for now).
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  memberships Membership[]
+  auditEvents AuditEvent[]
+
+  @@index([status])
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING
+  DELETED
+}
+
+// ---------------------------------------------------------------------------
+// Users & membership
+// ---------------------------------------------------------------------------
+
+/// A user account. A user may belong to multiple tenants via Membership,
+/// plus an optional platform-level (super admin) flag.
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  isPlatformAdmin Boolean @default(false)
+  // 2FA-ready: populated when a user enrols a second factor (later phase).
+  twoFactorSecret String?
+  twoFactorEnabled Boolean @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships Membership[]
+  sessions    Session[]
+
+  @@index([email])
+}
+
+/// Links a user to a tenant with one or more roles. A user's permissions
+/// are always resolved within the context of a single membership/tenant.
+model Membership {
+  id       String  @id @default(cuid())
+  tenantId String
+  userId   String
+  status   MembershipStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roles  MembershipRole[]
+
+  @@unique([tenantId, userId])
+  @@index([tenantId])
+  @@index([userId])
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+/// Assigns a named role (see RoleKey in code) to a membership. Kept as a
+/// simple string key backed by the RBAC definitions in src/server/rbac.
+model MembershipRole {
+  id           String @id @default(cuid())
+  membershipId String
+  roleKey      String
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, roleKey])
+  @@index([membershipId])
+}
+
+// ---------------------------------------------------------------------------
+// Sessions
+// ---------------------------------------------------------------------------
+
+/// Server-side session record. The session token is a signed JWT stored in an
+/// httpOnly cookie; this row lets us revoke sessions and scope to a tenant.
+model Session {
+  id             String   @id @default(cuid())
+  userId         String
+  // The tenant this session is currently acting within (nullable for platform
+  // admins before they select a tenant).
+  activeTenantId String?
+  tokenHash      String   @unique
+  userAgent      String?
+  ipAddress      String?
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+  lastSeenAt     DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// Audit log
+// ---------------------------------------------------------------------------
+
+/// Append-only record of important actions. Written by src/server/audit.
+model AuditEvent {
+  id         String   @id @default(cuid())
+  tenantId   String?
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
+}

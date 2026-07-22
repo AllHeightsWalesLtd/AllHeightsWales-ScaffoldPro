@@ -1,0 +1,100 @@
+# ScaffoldOS
+
+**The AI Operating System for Modern Scaffolding Companies**
+
+A production-oriented, multi-tenant platform that runs the full scaffolding
+business workflow — from first enquiry through estimating, quoting, planning,
+erection, safety compliance, inspections, invoicing, payment and dismantling.
+First tenant: **All Heights Wales Ltd**.
+
+> **Build status:** Phase 1 (foundation) complete — authentication,
+> multi-tenant isolation, role-based access control, and audit logging.
+> Feature modules follow in later phases. See
+> [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md) and
+> [`docs/PHASE_1.md`](docs/PHASE_1.md).
+
+## Stack
+
+- **Next.js 15** (App Router) + **TypeScript** (strict)
+- **PostgreSQL** + **Prisma** (type-safe queries + migrations)
+- **Zod** for shared schema validation
+- **Tailwind CSS** for UI
+- Custom, Auth.js-compatible **session auth** (bcrypt + signed JWT + server-side
+  sessions, 2FA-ready)
+- **Vitest** (unit/integration) + **Playwright** (E2E smoke)
+
+## Architecture (Phase 1)
+
+```
+src/
+├── app/                     # Next.js routes (login, dashboard)
+├── server/
+│   ├── auth/                # password, session, login, actor, current-user
+│   ├── db/client.ts         # Prisma client + tenant-isolation extension
+│   ├── rbac/                # 17 roles, permissions, authorize()
+│   └── audit/               # append-only audit log
+└── lib/validation.ts        # shared Zod schemas
+prisma/
+├── schema.prisma            # Tenant, User, Membership, Session, AuditEvent
+├── migrations/
+└── seed.ts                  # All Heights Wales + one user per key role
+tests/                       # vitest integration + playwright e2e
+```
+
+The core safety guarantee — **one company can never see another's data** — is
+enforced at the data-access layer: `forTenant(tenantId)` returns a Prisma
+client that automatically scopes every query to that tenant.
+
+## Getting started
+
+Requires Node 20+ and a PostgreSQL 14+ instance.
+
+```bash
+# 1. Install
+npm install
+
+# 2. Configure environment
+cp .env.example .env        # then edit DATABASE_URL and AUTH_SECRET
+
+# 3. Create the schema + demo data
+npm run db:migrate          # applies migrations
+npm run db:seed             # seeds All Heights Wales + demo users
+
+# 4. Run
+npm run dev                 # http://localhost:3000
+```
+
+### Demo credentials (development only)
+
+All seeded users share the password `Password123!`.
+
+| Email | Role |
+|---|---|
+| `owner@allheightswales.co.uk` | Company Owner |
+| `supervisor@allheightswales.co.uk` | Supervisor (no finance access) |
+| `scaffolder@allheightswales.co.uk` | Scaffolder (assigned jobs only) |
+| `customer@example.com` | Customer (portal only) |
+| `admin@scaffoldos.app` | Platform Super Admin |
+
+## Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Vitest unit/integration tests |
+| `npm run test:e2e` | Playwright E2E smoke test |
+| `npm run db:migrate` | Apply Prisma migrations (dev) |
+| `npm run db:seed` | Seed demo data |
+| `npm run db:reset` | Reset DB and re-seed |
+
+## Testing
+
+```bash
+npm test          # 22 tests: tenant isolation, RBAC, auth
+npm run test:e2e  # login → tenant-scoped dashboard
+```
+
+Integration tests run against a real PostgreSQL database (they create and
+tear down their own isolated fixtures).
