@@ -9,9 +9,10 @@
  * All demo users share the password below — for local development only.
  */
 
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, type Prisma } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { ROLE_LABELS, type RoleKey } from "../src/server/rbac/roles";
+import { DEFAULT_PRICING } from "../src/server/estimator/pricing";
 
 const prisma = new PrismaClient();
 
@@ -57,6 +58,27 @@ async function main() {
       name: "All Heights Wales Ltd",
       slug: "all-heights-wales",
       status: "ACTIVE",
+      legalName: "All Heights Wales Ltd",
+      email: "allheightswalesltd@gmail.com",
+      city: "Swansea",
+      brandColor: "#1d4ed8",
+    },
+  });
+
+  // --- Pricing configuration (All Heights Wales defaults) ---
+  await prisma.pricingConfig.upsert({
+    where: { tenantId: tenant.id },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      currency: DEFAULT_PRICING.currency,
+      minimumCharge: DEFAULT_PRICING.minimumCharge,
+      includedWeeks: DEFAULT_PRICING.includedWeeks,
+      additionalHirePercent: DEFAULT_PRICING.additionalHirePercent,
+      additionalHirePeriodWeeks: DEFAULT_PRICING.additionalHirePeriodWeeks,
+      vatRatePercent: DEFAULT_PRICING.vatRatePercent,
+      metreBands: DEFAULT_PRICING.metreBands as unknown as Prisma.InputJsonValue,
+      towerBands: DEFAULT_PRICING.towerBands as unknown as Prisma.InputJsonValue,
     },
   });
 

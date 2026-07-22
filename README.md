@@ -7,11 +7,15 @@ business workflow — from first enquiry through estimating, quoting, planning,
 erection, safety compliance, inspections, invoicing, payment and dismantling.
 First tenant: **All Heights Wales Ltd**.
 
-> **Build status:** Phase 1 (foundation) complete — authentication,
-> multi-tenant isolation, role-based access control, and audit logging.
-> Feature modules follow in later phases. See
-> [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md) and
-> [`docs/PHASE_1.md`](docs/PHASE_1.md).
+> **Build status:**
+> - **Phase 1 (foundation)** — authentication, multi-tenant isolation, RBAC,
+>   audit logging. See [`docs/PHASE_1.md`](docs/PHASE_1.md).
+> - **Phase 2 (commercial workflow)** — CRM, tenant-configurable scaffold
+>   estimator, quotations with version history, and digital acceptance that
+>   auto-creates a job. See [`docs/PHASE_2.md`](docs/PHASE_2.md).
+>
+> Later phases (planning, safety, inspections, invoicing, AI) follow. See the
+> full plan in [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md).
 
 ## Stack
 
@@ -92,9 +96,12 @@ All seeded users share the password `Password123!`.
 ## Testing
 
 ```bash
-npm test          # 22 tests: tenant isolation, RBAC, auth
-npm run test:e2e  # login → tenant-scoped dashboard
+npm test          # 43 tests: isolation, RBAC, auth, pricing, full workflow
+npm run test:e2e  # login smoke + full lead→job workflow in a real browser
 ```
+
+> Playwright uses the environment's pre-installed Chromium. If the bundled
+> browser version differs, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its path.
 
 Integration tests run against a real PostgreSQL database (they create and
 tear down their own isolated fixtures).

@@ -21,12 +21,37 @@ model Tenant {
   name      String
   slug      String       @unique
   status    TenantStatus @default(ACTIVE)
-  // Branding / config placeholders for later phases (kept minimal for now).
+
+  // Branding used on quotes and customer-facing documents.
+  legalName    String?
+  email        String?
+  phone        String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  postcode     String?
+  vatNumber    String?
+  companyNumber String?
+  logoUrl      String?
+  brandColor   String? @default("#2563eb")
+
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  memberships Membership[]
-  auditEvents AuditEvent[]
+  memberships   Membership[]
+  auditEvents   AuditEvent[]
+  pricingConfig PricingConfig?
+  customers     Customer[]
+  contacts      Contact[]
+  sites         Site[]
+  leads         Lead[]
+  notes         Note[]
+  attachments   Attachment[]
+  tasks         Task[]
+  estimates     Estimate[]
+  quotes        Quote[]
+  jobs          Job[]
+  sequences     NumberSequence[]
 
   @@index([status])
 }
@@ -147,4 +172,471 @@ model AuditEvent {
   @@index([actorId])
   @@index([action])
   @@index([createdAt])
+}
+
+// ===========================================================================
+// Phase 2 — Commercial workflow: CRM, estimating, quotes, digital acceptance.
+// All models below are tenant-owned and MUST be listed in
+// src/server/db/client.ts TENANT_SCOPED_MODELS.
+// ===========================================================================
+
+/// Per-tenant, human-friendly reference counters (LEAD-0001, QUO-0001, …).
+model NumberSequence {
+  id       String @id @default(cuid())
+  tenantId String
+  entity   String
+  next     Int    @default(1)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, entity])
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Pricing configuration (tenant configurable estimator rules)
+// ---------------------------------------------------------------------------
+
+/// One pricing configuration per tenant. Band tables are stored as JSON so a
+/// company can add/remove bands without a schema change.
+model PricingConfig {
+  id       String @id @default(cuid())
+  tenantId String @unique
+
+  currency               String @default("GBP")
+  minimumCharge          Decimal @default(200) @db.Decimal(10, 2)
+  includedWeeks          Int     @default(12)
+  additionalHirePercent  Decimal @default(20) @db.Decimal(6, 3)
+  additionalHirePeriodWeeks Int  @default(4)
+  vatRatePercent         Decimal @default(20) @db.Decimal(6, 3)
+
+  /// [{ "maxLifts": 2, "ratePerMetre": 22.5 }, { "maxLifts": null, "ratePerMetre": 35 }]
+  metreBands Json
+  /// [{ "maxLift": 2, "ratePerLift": 100 }, { "maxLift": null, "ratePerLift": 200 }]
+  towerBands Json
+
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// CRM
+// ---------------------------------------------------------------------------
+
+model Customer {
+  id       String @id @default(cuid())
+  tenantId String
+  reference String
+
+  name         String
+  email        String?
+  phone        String?
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  postcode     String?
+  vatNumber    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  contacts  Contact[]
+  sites     Site[]
+  leads     Lead[]
+  estimates Estimate[]
+  quotes    Quote[]
+  jobs      Job[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+}
+
+model Contact {
+  id         String  @id @default(cuid())
+  tenantId   String
+  customerId String?
+
+  name      String
+  jobTitle  String?
+  email     String?
+  phone     String?
+  isPrimary Boolean @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([customerId])
+}
+
+model Site {
+  id         String @id @default(cuid())
+  tenantId   String
+  customerId String?
+
+  name         String
+  addressLine1 String?
+  addressLine2 String?
+  city         String?
+  postcode     String?
+  latitude     Float?
+  longitude    Float?
+  accessNotes  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer  Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  leads     Lead[]
+  estimates Estimate[]
+  quotes    Quote[]
+  jobs      Job[]
+
+  @@index([tenantId])
+  @@index([customerId])
+}
+
+model Lead {
+  id        String    @id @default(cuid())
+  tenantId  String
+  reference String
+
+  title         String
+  stage         LeadStage  @default(NEW)
+  source        LeadSource @default(OTHER)
+  estimatedValue Decimal?  @db.Decimal(12, 2)
+
+  // Pre-customer contact details captured before a Customer record exists.
+  contactName  String?
+  contactEmail String?
+  contactPhone String?
+
+  customerId String?
+  siteId     String?
+  ownerUserId String?
+
+  nextFollowUpAt DateTime?
+  wonAt          DateTime?
+  lostAt         DateTime?
+  lostReason     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer  Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  site      Site?      @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  estimates Estimate[]
+  quotes    Quote[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, stage])
+}
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  SITE_INFO_REQUESTED
+  SITE_VISIT_REQUIRED
+  ESTIMATING
+  QUOTE_SENT
+  FOLLOW_UP_DUE
+  WON
+  LOST
+}
+
+enum LeadSource {
+  WEBSITE
+  PHONE
+  EMAIL
+  REFERRAL
+  REPEAT_CUSTOMER
+  SOCIAL
+  OTHER
+}
+
+/// Polymorphic note attached to any CRM/commercial entity.
+model Note {
+  id         String     @id @default(cuid())
+  tenantId   String
+  entityType EntityType
+  entityId   String
+  body       String
+  authorUserId String?
+  createdAt  DateTime   @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, entityType, entityId])
+}
+
+/// Polymorphic file attachment (metadata; bytes live behind the storage layer).
+model Attachment {
+  id         String     @id @default(cuid())
+  tenantId   String
+  entityType EntityType
+  entityId   String
+  fileName   String
+  contentType String
+  sizeBytes  Int
+  storageKey String
+  uploadedByUserId String?
+  createdAt  DateTime   @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, entityType, entityId])
+}
+
+/// Task / follow-up reminder, optionally linked to an entity.
+model Task {
+  id         String     @id @default(cuid())
+  tenantId   String
+  title      String
+  description String?
+  status     TaskStatus @default(OPEN)
+  dueAt      DateTime?
+  assignedToUserId String?
+  createdByUserId  String?
+  entityType EntityType?
+  entityId   String?
+  completedAt DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([tenantId, dueAt])
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+enum EntityType {
+  LEAD
+  CUSTOMER
+  CONTACT
+  SITE
+  ESTIMATE
+  QUOTE
+  JOB
+}
+
+// ---------------------------------------------------------------------------
+// Estimating
+// ---------------------------------------------------------------------------
+
+model Estimate {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  leadId     String?
+  customerId String?
+  siteId     String?
+
+  status EstimateStatus @default(DRAFT)
+
+  /// The raw estimator inputs (dimensions, options, costs, overrides).
+  inputs Json
+  /// The computed pricing breakdown (line items + totals + confidence).
+  breakdown Json
+
+  estimatedCost Decimal @default(0) @db.Decimal(12, 2)
+  sellingPrice  Decimal @default(0) @db.Decimal(12, 2)
+  grossProfit   Decimal @default(0) @db.Decimal(12, 2)
+  grossMargin   Decimal @default(0) @db.Decimal(6, 3)
+
+  notesInternal String?
+  notesCustomer String?
+
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lead     Lead?     @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  site     Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  quotes   Quote[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+}
+
+enum EstimateStatus {
+  DRAFT
+  FINALISED
+  QUOTED
+  ARCHIVED
+}
+
+// ---------------------------------------------------------------------------
+// Quotes + versioning + digital acceptance
+// ---------------------------------------------------------------------------
+
+model Quote {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  customerId String
+  siteId     String?
+  estimateId String?
+  leadId     String?
+
+  status         QuoteStatus @default(DRAFT)
+  currentVersion Int         @default(1)
+
+  validUntil DateTime?
+  poReference String?
+
+  // Opaque token for the public acceptance link (no login required).
+  publicToken String @unique
+
+  sentAt     DateTime?
+  viewedAt   DateTime?
+  acceptedAt DateTime?
+  declinedAt DateTime?
+
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant     Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer   Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  site       Site?           @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  estimate   Estimate?       @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  lead       Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  versions   QuoteVersion[]
+  acceptance QuoteAcceptance?
+  job        Job?
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+enum QuoteStatus {
+  DRAFT
+  AWAITING_APPROVAL
+  APPROVED
+  SENT
+  VIEWED
+  FOLLOW_UP_DUE
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REVISED
+}
+
+/// Immutable snapshot of a quote at a point in time (version history).
+model QuoteVersion {
+  id       String @id @default(cuid())
+  tenantId String
+  quoteId  String
+  version  Int
+
+  /// Snapshot: scope, line items, hire terms, exclusions, notes.
+  snapshot Json
+
+  subtotal       Decimal @default(0) @db.Decimal(12, 2)
+  additionalHire Decimal @default(0) @db.Decimal(12, 2)
+  discount       Decimal @default(0) @db.Decimal(12, 2)
+  net            Decimal @default(0) @db.Decimal(12, 2)
+  vat            Decimal @default(0) @db.Decimal(12, 2)
+  total          Decimal @default(0) @db.Decimal(12, 2)
+
+  createdByUserId String?
+  createdAt DateTime @default(now())
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@unique([quoteId, version])
+  @@index([tenantId])
+}
+
+model QuoteAcceptance {
+  id        String @id @default(cuid())
+  tenantId  String
+  quoteId   String @unique
+  versionId String
+
+  signerName  String
+  signerEmail String?
+  poReference String?
+  /// Base64 PNG or SVG path data of the captured signature.
+  signatureData String
+  ipAddress   String?
+  userAgent   String?
+  acceptedAt  DateTime @default(now())
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Job (created automatically on quote acceptance; expanded in Phase 3)
+// ---------------------------------------------------------------------------
+
+model Job {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  customerId String
+  siteId     String?
+  quoteId    String? @unique
+  estimateId String?
+  leadId     String?
+
+  title  String
+  scope  String?
+  status JobStatus @default(ACCEPTED)
+
+  contractValue Decimal @default(0) @db.Decimal(12, 2)
+
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  site     Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  quote    Quote?    @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+enum JobStatus {
+  ENQUIRY
+  ESTIMATING
+  QUOTED
+  ACCEPTED
+  AWAITING_INFO
+  READY_TO_SCHEDULE
+  SCHEDULED
+  IN_PROGRESS
+  ERECTED
+  ON_HIRE
+  DISMANTLE_REQUESTED
+  DISMANTLE_SCHEDULED
+  DISMANTLED
+  AWAITING_INVOICE
+  INVOICED
+  PAID
+  CLOSED
+  CANCELLED
 }

@@ -42,6 +42,21 @@ if (process.env.NODE_ENV !== "production") {
 export const TENANT_SCOPED_MODELS = new Set<string>([
   "Membership",
   "AuditEvent",
+  // Phase 2 — commercial workflow.
+  "NumberSequence",
+  "PricingConfig",
+  "Customer",
+  "Contact",
+  "Site",
+  "Lead",
+  "Note",
+  "Attachment",
+  "Task",
+  "Estimate",
+  "Quote",
+  "QuoteVersion",
+  "QuoteAcceptance",
+  "Job",
 ]);
 
 /** Write operations that place the tenantId inside `data`. */
@@ -63,11 +78,27 @@ const UNIQUE_READ_OPS = new Set(["findUnique", "findUniqueOrThrow"]);
 /** Unique writes: we pre-scope with a findFirst-style guard via `where`. */
 const UNIQUE_WRITE_OPS = new Set(["update", "delete", "upsert"]);
 
+/**
+ * For non-unique `where` inputs (findMany, updateMany, count, …). Safe to wrap
+ * in AND so any caller conditions still apply and cannot escape the boundary.
+ */
 function mergeWhere(where: unknown, tenantId: string): Record<string, unknown> {
   const base = (where ?? {}) as Record<string, unknown>;
-  // AND the tenant filter so any caller-supplied conditions still apply and
-  // cannot be used to escape the tenant boundary.
   return { AND: [base, { tenantId }] };
+}
+
+/**
+ * For unique `where` inputs (update, delete, upsert). Prisma requires the
+ * unique field to stay at the top level, so we spread the caller's fields and
+ * add `tenantId` as an extra filter. If the target belongs to another tenant,
+ * tenantId will not match and the operation affects no rows.
+ */
+function mergeUniqueWhere(
+  where: unknown,
+  tenantId: string,
+): Record<string, unknown> {
+  const base = (where ?? {}) as Record<string, unknown>;
+  return { ...base, tenantId };
 }
 
 /**
@@ -108,9 +139,11 @@ export function forTenant(tenantId: string) {
             // Constrain the unique target to this tenant. If the row belongs to
             // another tenant the operation matches nothing / errors, which is
             // exactly the isolation we want.
-            a.where = mergeWhere(a.where, tenantId);
-            if (operation === "upsert" && "create" in a) {
-              a.create = { ...(a.create as object), tenantId };
+            a.where = mergeUniqueWhere(a.where, tenantId);
+            if (operation === "upsert") {
+              if ("create" in a) {
+                a.create = { ...(a.create as object), tenantId };
+              }
             }
             return query(a);
           }

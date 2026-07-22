@@ -22,11 +22,11 @@ test("owner can sign in and see their tenant-scoped dashboard", async ({
 
   // Tenant and role are shown — proving the session resolved to the right
   // company and permissions. The role appears as a badge (span).
-  await expect(page.getByText("All Heights Wales Ltd")).toBeVisible();
+  await expect(page.getByText("All Heights Wales Ltd").first()).toBeVisible();
   await expect(
     page.locator("span").filter({ hasText: "Company Owner" }),
   ).toBeVisible();
-  await expect(page.getByText("Active team members")).toBeVisible();
+  await expect(page.getByText("Active jobs")).toBeVisible();
 });
 
 test("invalid credentials are rejected", async ({ page }) => {
