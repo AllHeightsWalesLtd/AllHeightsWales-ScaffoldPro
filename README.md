@@ -13,9 +13,13 @@ First tenant: **All Heights Wales Ltd**.
 > - **Phase 2 (commercial workflow)** — CRM, tenant-configurable scaffold
 >   estimator, quotations with version history, and digital acceptance that
 >   auto-creates a job. See [`docs/PHASE_2.md`](docs/PHASE_2.md).
+> - **Phase 3 (operations core)** — job management, resource planning with
+>   conflict warnings, workforce & qualifications, GPS attendance with payroll
+>   export, supervisor portal, and the live job dashboard. See
+>   [`docs/PHASE_3.md`](docs/PHASE_3.md).
 >
-> Later phases (planning, safety, inspections, invoicing, AI) follow. See the
-> full plan in [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md).
+> Later phases (safety/RAMS, inspections, invoicing, AI) follow. See the full
+> plan in [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md).
 
 ## Stack
 
@@ -96,8 +100,8 @@ All seeded users share the password `Password123!`.
 ## Testing
 
 ```bash
-npm test          # 43 tests: isolation, RBAC, auth, pricing, full workflow
-npm run test:e2e  # login smoke + full lead→job workflow in a real browser
+npm test          # 53 tests: isolation, RBAC, auth, pricing, commercial + ops
+npm run test:e2e  # login smoke + lead→job + full operations workflow in-browser
 ```
 
 > Playwright uses the environment's pre-installed Chromium. If the bundled

@@ -57,6 +57,20 @@ export const TENANT_SCOPED_MODELS = new Set<string>([
   "QuoteVersion",
   "QuoteAcceptance",
   "Job",
+  // Phase 3 — operations core.
+  "Employee",
+  "Qualification",
+  "EmployeeAbsence",
+  "Crew",
+  "CrewMember",
+  "Vehicle",
+  "JobAssignment",
+  "VehicleAssignment",
+  "JobMaterial",
+  "JobTimelineEvent",
+  "JobPhoto",
+  "AttendanceRecord",
+  "BreakPeriod",
 ]);
 
 /** Write operations that place the tenantId inside `data`. */

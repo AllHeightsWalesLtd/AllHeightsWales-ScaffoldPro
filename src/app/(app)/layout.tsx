@@ -18,6 +18,11 @@ const NAV: NavItem[] = [
   { href: "/estimates", label: "Estimates", permission: PERMISSIONS.CRM_VIEW },
   { href: "/quotes", label: "Quotes", permission: PERMISSIONS.CRM_VIEW },
   { href: "/jobs", label: "Jobs", permission: PERMISSIONS.JOB_VIEW },
+  { href: "/supervisor", label: "My Jobs", permission: PERMISSIONS.SELF_SERVICE },
+  { href: "/planning", label: "Planning", permission: PERMISSIONS.JOB_VIEW },
+  { href: "/workers", label: "Workers", permission: PERMISSIONS.WORKFORCE_VIEW },
+  { href: "/fleet", label: "Fleet", permission: PERMISSIONS.JOB_VIEW },
+  { href: "/attendance", label: "Attendance", permission: PERMISSIONS.JOB_VIEW },
   { href: "/tasks", label: "Tasks", permission: PERMISSIONS.CRM_VIEW },
   { href: "/settings/pricing", label: "Pricing", permission: PERMISSIONS.TENANT_ADMIN },
 ];

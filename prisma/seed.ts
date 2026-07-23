@@ -108,9 +108,68 @@ async function main() {
     });
   }
 
+  // --- Phase 3: workforce + fleet resources ---
+  // Link the supervisor and scaffolder logins to employee records so the
+  // supervisor/worker portal and self clock-in work out of the box.
+  const supervisorUser = await prisma.user.findUnique({
+    where: { email: "supervisor@allheightswales.co.uk" },
+  });
+  const scaffolderUser = await prisma.user.findUnique({
+    where: { email: "scaffolder@allheightswales.co.uk" },
+  });
+
+  const employees: { firstName: string; lastName: string; jobRole: string; userId?: string | null }[] = [
+    { firstName: "Sam", lastName: "Supervisor", jobRole: "Supervisor", userId: supervisorUser?.id },
+    { firstName: "Scott", lastName: "Scaffolder", jobRole: "Advanced Scaffolder", userId: scaffolderUser?.id },
+    { firstName: "Liam", lastName: "Labourer", jobRole: "Labourer" },
+    { firstName: "Alex", lastName: "Apprentice", jobRole: "Apprentice" },
+  ];
+
+  let empSeq = 1;
+  for (const e of employees) {
+    const reference = `EMP-${String(empSeq++).padStart(4, "0")}`;
+    await prisma.employee.upsert({
+      where: { tenantId_reference: { tenantId: tenant.id, reference } },
+      update: {},
+      create: {
+        tenantId: tenant.id,
+        reference,
+        firstName: e.firstName,
+        lastName: e.lastName,
+        jobRole: e.jobRole,
+        userId: e.userId ?? null,
+      },
+    });
+  }
+  // Keep the EMPLOYEE sequence in step so app-created refs don't collide.
+  await prisma.numberSequence.upsert({
+    where: { tenantId_entity: { tenantId: tenant.id, entity: "EMPLOYEE" } },
+    update: { next: empSeq },
+    create: { tenantId: tenant.id, entity: "EMPLOYEE", next: empSeq },
+  });
+
+  await prisma.vehicle.upsert({
+    where: { tenantId_reference: { tenantId: tenant.id, reference: "VEH-0001" } },
+    update: {},
+    create: {
+      tenantId: tenant.id,
+      reference: "VEH-0001",
+      registration: "AH21 WAL",
+      make: "Ford",
+      model: "Transit",
+      type: "Flatbed",
+    },
+  });
+  await prisma.numberSequence.upsert({
+    where: { tenantId_entity: { tenantId: tenant.id, entity: "VEHICLE" } },
+    update: { next: 2 },
+    create: { tenantId: tenant.id, entity: "VEHICLE", next: 2 },
+  });
+
   console.log("Seed complete.");
   console.log(`Tenant: ${tenant.name} (${tenant.slug})`);
   console.log(`Users: ${TENANT_USERS.length + 1} (password: ${DEV_PASSWORD})`);
+  console.log(`Employees: ${employees.length}, Vehicles: 1`);
   console.log("Roles seeded:", TENANT_USERS.map((u) => ROLE_LABELS[u.role]).join(", "));
 }
 

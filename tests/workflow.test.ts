@@ -143,7 +143,7 @@ describe("commercial workflow", () => {
     expect(job?.quoteId).toBe(quote.id);
     expect(job?.customerId).toBe(customer.id);
     expect(Number(job?.contractValue)).toBe(840);
-    expect(job?.status).toBe("ACCEPTED");
+    expect(job?.status).toBe("AWAITING_SCHEDULING");
 
     // Quote is ACCEPTED with an acceptance + signature record.
     const full = await getQuote(owner, quote.id);

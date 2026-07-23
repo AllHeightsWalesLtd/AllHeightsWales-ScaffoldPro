@@ -30,7 +30,7 @@ export async function createJobFromQuoteTx(
   },
 ) {
   const reference = await nextReference(params.tenantId, "JOB", tx);
-  return tx.job.create({
+  const job = await tx.job.create({
     data: {
       tenantId: params.tenantId,
       reference,
@@ -42,10 +42,19 @@ export async function createJobFromQuoteTx(
       title: params.title,
       scope: params.scope,
       contractValue: params.contractValue,
-      status: "ACCEPTED",
+      status: "AWAITING_SCHEDULING",
       createdByUserId: params.createdByUserId ?? null,
     },
   });
+  await tx.jobTimelineEvent.create({
+    data: {
+      tenantId: params.tenantId,
+      jobId: job.id,
+      type: "created",
+      message: `Job created from accepted quote. Awaiting scheduling.`,
+    },
+  });
+  return job;
 }
 
 export async function listJobs(actor: ActorContext) {

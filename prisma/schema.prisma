@@ -52,6 +52,17 @@ model Tenant {
   quotes        Quote[]
   jobs          Job[]
   sequences     NumberSequence[]
+  employees     Employee[]
+  qualifications Qualification[]
+  absences      EmployeeAbsence[]
+  crews         Crew[]
+  vehicles      Vehicle[]
+  jobAssignments JobAssignment[]
+  vehicleAssignments VehicleAssignment[]
+  jobMaterials  JobMaterial[]
+  jobTimeline   JobTimelineEvent[]
+  jobPhotos     JobPhoto[]
+  attendance    AttendanceRecord[]
 
   @@index([status])
 }
@@ -602,7 +613,18 @@ model Job {
 
   title  String
   scope  String?
-  status JobStatus @default(ACCEPTED)
+  // Default kept as a pre-existing enum value so the migration can add the new
+  // JobStatus values safely (Postgres forbids using a freshly-added enum value
+  // as a column default in the same migration). Job creation sets the
+  // operational starting status (AWAITING_SCHEDULING) explicitly at runtime.
+  status JobStatus   @default(ACCEPTED)
+  priority JobPriority @default(NORMAL)
+
+  // Scheduling (Phase 3).
+  scheduledStart DateTime?
+  scheduledEnd   DateTime?
+  supervisorEmployeeId String?
+  progressPercent Int @default(0)
 
   contractValue Decimal @default(0) @db.Decimal(12, 2)
 
@@ -610,14 +632,30 @@ model Job {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  customer Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  site     Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
-  quote    Quote?    @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  tenant     Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  site       Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  quote      Quote?    @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  supervisor Employee? @relation("JobSupervisor", fields: [supervisorEmployeeId], references: [id], onDelete: SetNull)
+
+  assignments        JobAssignment[]
+  vehicleAssignments VehicleAssignment[]
+  materials          JobMaterial[]
+  timeline           JobTimelineEvent[]
+  photos             JobPhoto[]
+  attendance         AttendanceRecord[]
 
   @@unique([tenantId, reference])
   @@index([tenantId])
   @@index([tenantId, status])
+  @@index([tenantId, scheduledStart])
+}
+
+enum JobPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
 }
 
 enum JobStatus {
@@ -627,8 +665,11 @@ enum JobStatus {
   ACCEPTED
   AWAITING_INFO
   READY_TO_SCHEDULE
+  AWAITING_SCHEDULING
   SCHEDULED
   IN_PROGRESS
+  PAUSED
+  COMPLETED
   ERECTED
   ON_HIRE
   DISMANTLE_REQUESTED
@@ -639,4 +680,337 @@ enum JobStatus {
   PAID
   CLOSED
   CANCELLED
+}
+
+// ===========================================================================
+// Phase 3 — Operations Core: workforce, planning, attendance, job execution.
+// All models below are tenant-owned; register them in TENANT_SCOPED_MODELS.
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// Workforce
+// ---------------------------------------------------------------------------
+
+model Employee {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  // Optional link to a login account (for the worker/supervisor portal).
+  userId String?
+
+  firstName String
+  lastName  String
+  jobRole   String
+  employmentStatus EmploymentStatus @default(ACTIVE)
+  hourlyRate Decimal? @db.Decimal(8, 2)
+
+  email String?
+  phone String?
+
+  emergencyContactName  String?
+  emergencyContactPhone String?
+
+  startDate DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  qualifications Qualification[]
+  absences       EmployeeAbsence[]
+  assignments    JobAssignment[]
+  attendance     AttendanceRecord[]
+  crewMemberships CrewMember[]
+  supervisedCrews Crew[]           @relation("CrewSupervisor")
+  supervisedJobs  Job[]            @relation("JobSupervisor")
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, userId])
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  LEAVER
+  SUSPENDED
+}
+
+model Qualification {
+  id         String @id @default(cuid())
+  tenantId   String
+  employeeId String
+
+  type       QualificationType
+  name       String
+  reference  String?
+  issuedAt   DateTime?
+  expiresAt  DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, expiresAt])
+  @@index([employeeId])
+}
+
+enum QualificationType {
+  CISRS
+  CSCS
+  TRAINING
+  MEDICAL
+  OTHER
+}
+
+model EmployeeAbsence {
+  id         String @id @default(cuid())
+  tenantId   String
+  employeeId String
+
+  type      AbsenceType   @default(HOLIDAY)
+  status    AbsenceStatus @default(REQUESTED)
+  startDate DateTime
+  endDate   DateTime
+  note      String?
+  createdAt DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([employeeId])
+}
+
+enum AbsenceType {
+  HOLIDAY
+  SICK
+  UNPAID
+  OTHER
+}
+
+enum AbsenceStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+}
+
+// ---------------------------------------------------------------------------
+// Crews (reusable teams)
+// ---------------------------------------------------------------------------
+
+model Crew {
+  id       String @id @default(cuid())
+  tenantId String
+  name     String
+  supervisorEmployeeId String?
+  active   Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supervisor Employee?    @relation("CrewSupervisor", fields: [supervisorEmployeeId], references: [id], onDelete: SetNull)
+  members    CrewMember[]
+
+  @@index([tenantId])
+}
+
+model CrewMember {
+  id         String @id @default(cuid())
+  tenantId   String
+  crewId     String
+  employeeId String
+
+  crew     Crew     @relation(fields: [crewId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([crewId, employeeId])
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Fleet (lightweight; expanded in Phase 5)
+// ---------------------------------------------------------------------------
+
+model Vehicle {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  registration String
+  make         String?
+  model        String?
+  type         String?
+  available    Boolean @default(true)
+
+  motExpiry       DateTime?
+  taxExpiry       DateTime?
+  insuranceExpiry DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  assignments VehicleAssignment[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Allocations (planning)
+// ---------------------------------------------------------------------------
+
+model JobAssignment {
+  id         String @id @default(cuid())
+  tenantId   String
+  jobId      String
+  employeeId String
+
+  roleOnJob String?
+  startDate DateTime
+  endDate   DateTime
+  createdAt DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job      Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, employeeId, startDate])
+  @@index([jobId])
+}
+
+model VehicleAssignment {
+  id        String @id @default(cuid())
+  tenantId  String
+  jobId     String
+  vehicleId String
+
+  startDate DateTime
+  endDate   DateTime
+  createdAt DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job     Job     @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, vehicleId, startDate])
+  @@index([jobId])
+}
+
+model JobMaterial {
+  id        String @id @default(cuid())
+  tenantId  String
+  jobId     String
+
+  description String
+  quantity    Decimal @default(1) @db.Decimal(10, 2)
+  unit        String?
+  allocated   Boolean @default(false)
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([jobId])
+}
+
+// ---------------------------------------------------------------------------
+// Job timeline + photos
+// ---------------------------------------------------------------------------
+
+model JobTimelineEvent {
+  id        String @id @default(cuid())
+  tenantId  String
+  jobId     String
+
+  type      String
+  message   String
+  actorUserId String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([jobId, createdAt])
+}
+
+model JobPhoto {
+  id        String @id @default(cuid())
+  tenantId  String
+  jobId     String
+
+  // Data URL or storage key. Replaced by the storage service in a later phase.
+  url       String
+  caption   String?
+  uploadedByUserId String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([jobId])
+}
+
+// ---------------------------------------------------------------------------
+// Attendance
+// ---------------------------------------------------------------------------
+
+model AttendanceRecord {
+  id         String @id @default(cuid())
+  tenantId   String
+  employeeId String
+  jobId      String?
+
+  clockInAt  DateTime
+  clockInLat Float?
+  clockInLng Float?
+  clockOutAt  DateTime?
+  clockOutLat Float?
+  clockOutLng Float?
+
+  status AttendanceStatus @default(CLOCKED_IN)
+
+  manualCorrection Boolean @default(false)
+  correctedByUserId String?
+  note String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  job      Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  breaks   BreakPeriod[]
+
+  @@index([tenantId])
+  @@index([tenantId, employeeId, clockInAt])
+  @@index([jobId])
+}
+
+enum AttendanceStatus {
+  CLOCKED_IN
+  ON_BREAK
+  CLOCKED_OUT
+}
+
+model BreakPeriod {
+  id           String @id @default(cuid())
+  tenantId     String
+  attendanceId String
+
+  startAt DateTime
+  endAt   DateTime?
+
+  attendance AttendanceRecord @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([attendanceId])
 }
