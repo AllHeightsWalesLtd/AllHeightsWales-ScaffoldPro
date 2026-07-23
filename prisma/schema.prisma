@@ -63,6 +63,18 @@ model Tenant {
   jobTimeline   JobTimelineEvent[]
   jobPhotos     JobPhoto[]
   attendance    AttendanceRecord[]
+  ramsTemplates RamsTemplate[]
+  ramsDocuments RamsDocument[]
+  ramsVersions  RamsVersion[]
+  signatures    Signature[]
+  briefings     SafetyBriefing[]
+  handovers     Handover[]
+  scaffolds     Scaffold[]
+  scaffoldTimeline ScaffoldTimelineEvent[]
+  inspections   Inspection[]
+  defects       Defect[]
+  correctiveActions CorrectiveAction[]
+  safetyPhotos  SafetyPhoto[]
 
   @@index([status])
 }
@@ -644,6 +656,12 @@ model Job {
   timeline           JobTimelineEvent[]
   photos             JobPhoto[]
   attendance         AttendanceRecord[]
+  ramsDocuments      RamsDocument[]
+  briefings          SafetyBriefing[]
+  handovers          Handover[]
+  scaffolds          Scaffold[]
+  inspections        Inspection[]
+  defects            Defect[]
 
   @@unique([tenantId, reference])
   @@index([tenantId])
@@ -1013,4 +1031,387 @@ model BreakPeriod {
 
   @@index([tenantId])
   @@index([attendanceId])
+}
+
+// ===========================================================================
+// Phase 4 — Safety, Compliance & Digital Twin.
+// All models tenant-owned; register in TENANT_SCOPED_MODELS.
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// Digital signatures (polymorphic — used by RAMS, briefings, handovers,
+// inspections and defect sign-offs).
+// ---------------------------------------------------------------------------
+
+model Signature {
+  id         String @id @default(cuid())
+  tenantId   String
+  entityType String
+  entityId   String
+  kind       SignatureKind
+
+  signerName String
+  role       String?
+  employeeId String?
+  userId     String?
+  signatureData String
+  ipAddress  String?
+  signedAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, entityType, entityId])
+}
+
+enum SignatureKind {
+  ACKNOWLEDGEMENT
+  APPROVAL
+  CUSTOMER
+  INSPECTOR
+}
+
+// ---------------------------------------------------------------------------
+// Photos for safety entities (polymorphic).
+// ---------------------------------------------------------------------------
+
+model SafetyPhoto {
+  id         String @id @default(cuid())
+  tenantId   String
+  entityType String
+  entityId   String
+  url        String
+  caption    String?
+  uploadedByUserId String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, entityType, entityId])
+}
+
+// ---------------------------------------------------------------------------
+// RAMS
+// ---------------------------------------------------------------------------
+
+model RamsTemplate {
+  id       String @id @default(cuid())
+  tenantId String
+  name     String
+  category String?
+  /// { hazards: [...], methodStatement: [...], ppe: [...] }
+  content  Json
+  active   Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+model RamsDocument {
+  id        String @id @default(cuid())
+  tenantId  String
+  jobId     String
+  reference String
+
+  title          String
+  status         RamsStatus @default(DRAFT)
+  currentVersion Int        @default(1)
+  templateId     String?
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job      Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  versions RamsVersion[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([jobId])
+}
+
+enum RamsStatus {
+  DRAFT
+  AWAITING_APPROVAL
+  APPROVED
+  SUPERSEDED
+}
+
+model RamsVersion {
+  id       String @id @default(cuid())
+  tenantId String
+  ramsId   String
+  version  Int
+  /// Immutable snapshot of the RAMS content at this version.
+  content  Json
+  createdByUserId String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  rams   RamsDocument @relation(fields: [ramsId], references: [id], onDelete: Cascade)
+
+  @@unique([ramsId, version])
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Toolbox talks & site inductions
+// ---------------------------------------------------------------------------
+
+model SafetyBriefing {
+  id        String @id @default(cuid())
+  tenantId  String
+  jobId     String
+  reference String
+
+  type    BriefingType @default(TOOLBOX_TALK)
+  title   String
+  content String
+  ramsId  String?
+  supervisorEmployeeId String?
+  deliveredAt DateTime @default(now())
+  createdByUserId String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([jobId])
+}
+
+enum BriefingType {
+  TOOLBOX_TALK
+  SITE_INDUCTION
+}
+
+// ---------------------------------------------------------------------------
+// Handover
+// ---------------------------------------------------------------------------
+
+model Handover {
+  id        String @id @default(cuid())
+  tenantId  String
+  jobId     String
+  reference String
+
+  customerName String
+  supervisorEmployeeId String?
+  notes     String?
+  completedAt DateTime?
+  createdByUserId String?
+  createdAt DateTime @default(now())
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job      Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  scaffold Scaffold?
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([jobId])
+}
+
+// ---------------------------------------------------------------------------
+// Scaffold digital twin
+// ---------------------------------------------------------------------------
+
+model Scaffold {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  jobId      String
+  customerId String?
+  siteId     String?
+  handoverId String? @unique
+
+  qrToken String @unique
+
+  scaffoldType String?
+  description  String?
+  lengthMetres Float?
+  widthMetres  Float?
+  lifts        Int?
+  gpsLat       Float?
+  gpsLng       Float?
+  address      String?
+
+  supervisorEmployeeId String?
+  status ScaffoldStatus @default(ERECTED)
+
+  erectedAt DateTime @default(now())
+  hireStart DateTime?
+  hireEnd   DateTime?
+  dismantledAt DateTime?
+
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job        Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  handover   Handover?  @relation(fields: [handoverId], references: [id], onDelete: SetNull)
+  inspections Inspection[]
+  defects    Defect[]
+  timeline   ScaffoldTimelineEvent[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+enum ScaffoldStatus {
+  ERECTED
+  ON_HIRE
+  DEFECTS
+  INSPECTION_OVERDUE
+  DISMANTLED
+}
+
+model ScaffoldTimelineEvent {
+  id        String @id @default(cuid())
+  tenantId  String
+  scaffoldId String
+  type      String
+  message   String
+  actorUserId String?
+  createdAt DateTime @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scaffold Scaffold @relation(fields: [scaffoldId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([scaffoldId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Inspections
+// ---------------------------------------------------------------------------
+
+model Inspection {
+  id        String @id @default(cuid())
+  tenantId  String
+  scaffoldId String
+  jobId     String?
+  reference String
+
+  type   InspectionType
+  status InspectionStatus @default(SCHEDULED)
+
+  inspectorEmployeeId String?
+  scheduledFor DateTime
+  completedAt  DateTime?
+
+  /// [{ label, checked, note? }]
+  checklist Json?
+  result    InspectionResult?
+  notes     String?
+  nextInspectionId String?
+
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scaffold Scaffold @relation(fields: [scaffoldId], references: [id], onDelete: Cascade)
+  job      Job?     @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  defects  Defect[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([scaffoldId])
+}
+
+enum InspectionType {
+  INITIAL
+  SEVEN_DAY
+  POST_ALTERATION
+  POST_SEVERE_WEATHER
+  DEFECT_FOLLOW_UP
+  CUSTOMER_REQUESTED
+}
+
+enum InspectionStatus {
+  SCHEDULED
+  COMPLETED
+  OVERDUE
+}
+
+enum InspectionResult {
+  PASS
+  PASS_WITH_DEFECTS
+  FAIL
+}
+
+// ---------------------------------------------------------------------------
+// Defects & corrective actions
+// ---------------------------------------------------------------------------
+
+model Defect {
+  id        String @id @default(cuid())
+  tenantId  String
+  scaffoldId String
+  inspectionId String?
+  jobId     String?
+  reference String
+
+  description String
+  severity    DefectSeverity
+  status      DefectStatus   @default(OPEN)
+
+  responsibleEmployeeId String?
+  targetDate  DateTime?
+  resolution  String?
+  resolvedAt  DateTime?
+
+  createdByUserId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  scaffold   Scaffold    @relation(fields: [scaffoldId], references: [id], onDelete: Cascade)
+  inspection Inspection? @relation(fields: [inspectionId], references: [id], onDelete: SetNull)
+  job        Job?        @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  actions    CorrectiveAction[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([scaffoldId])
+}
+
+enum DefectSeverity {
+  MINOR
+  MAJOR
+  CRITICAL
+}
+
+enum DefectStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model CorrectiveAction {
+  id        String @id @default(cuid())
+  tenantId  String
+  defectId  String
+
+  description String
+  assignedToEmployeeId String?
+  dueDate   DateTime?
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  defect Defect @relation(fields: [defectId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([defectId])
 }

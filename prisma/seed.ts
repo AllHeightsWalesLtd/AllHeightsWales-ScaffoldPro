@@ -166,6 +166,22 @@ async function main() {
     create: { tenantId: tenant.id, entity: "VEHICLE", next: 2 },
   });
 
+  // --- Phase 4: a default RAMS template ---
+  const existingTpl = await prisma.ramsTemplate.findFirst({
+    where: { tenantId: tenant.id, name: "Standard access scaffold" },
+  });
+  if (!existingTpl) {
+    const { DEFAULT_RAMS_CONTENT } = await import("../src/server/safety/rams");
+    await prisma.ramsTemplate.create({
+      data: {
+        tenantId: tenant.id,
+        name: "Standard access scaffold",
+        category: "Access",
+        content: DEFAULT_RAMS_CONTENT as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
   console.log("Seed complete.");
   console.log(`Tenant: ${tenant.name} (${tenant.slug})`);
   console.log(`Users: ${TENANT_USERS.length + 1} (password: ${DEV_PASSWORD})`);

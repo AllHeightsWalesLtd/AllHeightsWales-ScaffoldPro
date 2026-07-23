@@ -17,7 +17,13 @@ export type ReferenceEntity =
   | "QUOTE"
   | "JOB"
   | "EMPLOYEE"
-  | "VEHICLE";
+  | "VEHICLE"
+  | "RAMS"
+  | "BRIEFING"
+  | "HANDOVER"
+  | "SCAFFOLD"
+  | "INSPECTION"
+  | "DEFECT";
 
 const PREFIX: Record<ReferenceEntity, string> = {
   LEAD: "LEAD",
@@ -28,6 +34,12 @@ const PREFIX: Record<ReferenceEntity, string> = {
   JOB: "JOB",
   EMPLOYEE: "EMP",
   VEHICLE: "VEH",
+  RAMS: "RAMS",
+  BRIEFING: "TBT",
+  HANDOVER: "HO",
+  SCAFFOLD: "SCF",
+  INSPECTION: "INS",
+  DEFECT: "DEF",
 };
 
 type Client = PrismaClient | Prisma.TransactionClient;

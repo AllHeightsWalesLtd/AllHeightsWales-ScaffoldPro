@@ -4,6 +4,10 @@ import { requireActor } from "@/server/auth/current";
 import { getJobFull, JOB_STATUS_FLOW } from "@/server/jobs/operations";
 import { listEmployees } from "@/server/workforce/employees";
 import { listVehicles } from "@/server/fleet/vehicles";
+import { listRamsForJob } from "@/server/safety/rams";
+import { listBriefingsForJob } from "@/server/safety/briefings";
+import { forTenant } from "@/server/db/client";
+import { SafetyPanel } from "./SafetyPanel";
 import { hasPermission } from "@/server/rbac/authorize";
 import { PERMISSIONS } from "@/server/rbac/roles";
 import { PageHeader, Card, Badge, SubmitButton } from "@/components/ui";
@@ -43,6 +47,18 @@ export default async function JobDashboardPage({
   const [employees, vehicles] = canManage
     ? await Promise.all([listEmployees(actor), listVehicles(actor)])
     : [[], []];
+
+  // Safety pack data.
+  const canSafety = hasPermission(actor, PERMISSIONS.SAFETY_VIEW);
+  const [ramsDocs, briefings, scaffold] = canSafety
+    ? await Promise.all([
+        listRamsForJob(actor, id),
+        listBriefingsForJob(actor, id),
+        forTenant(actor.tenantId!).scaffold.findFirst({ where: { jobId: id }, select: { id: true, reference: true, status: true } }),
+      ])
+    : [[], [], null];
+  const hasHandover =
+    (await forTenant(actor.tenantId!).handover.count({ where: { jobId: id } })) > 0;
 
   const empOptions = employees.map((e) => ({
     id: e.id,
@@ -159,6 +175,17 @@ export default async function JobDashboardPage({
             )}
             {hasPermission(actor, PERMISSIONS.SAFETY_VIEW) ? <PhotoUploader jobId={job.id} /> : null}
           </Card>
+
+          {canSafety ? (
+            <SafetyPanel
+              jobId={job.id}
+              canManage={hasPermission(actor, PERMISSIONS.SAFETY_MANAGE)}
+              rams={ramsDocs.map((r) => ({ id: r.id, reference: r.reference, status: r.status, currentVersion: r.currentVersion }))}
+              briefings={briefings.map((b) => ({ id: b.id, reference: b.reference, title: b.title, type: b.type, signatureCount: b.signatureCount }))}
+              scaffold={scaffold}
+              hasHandover={hasHandover}
+            />
+          ) : null}
         </div>
 
         {/* Right column: scheduling, progress, attendance, timeline */}

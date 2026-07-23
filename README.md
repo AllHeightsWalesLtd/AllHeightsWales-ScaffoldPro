@@ -17,9 +17,13 @@ First tenant: **All Heights Wales Ltd**.
 >   conflict warnings, workforce & qualifications, GPS attendance with payroll
 >   export, supervisor portal, and the live job dashboard. See
 >   [`docs/PHASE_3.md`](docs/PHASE_3.md).
+> - **Phase 4 (safety, compliance & digital twin)** — RAMS with versioning &
+>   signatures, toolbox talks, digital handovers, the scaffold digital twin with
+>   QR scafftags, inspections with auto-scheduling, defect management, and a live
+>   compliance dashboard. See [`docs/PHASE_4.md`](docs/PHASE_4.md).
 >
-> Later phases (safety/RAMS, inspections, invoicing, AI) follow. See the full
-> plan in [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md).
+> Later phases (materials/yard/fleet, invoicing, AI) follow. See the full plan
+> in [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md).
 
 ## Stack
 
@@ -100,8 +104,8 @@ All seeded users share the password `Password123!`.
 ## Testing
 
 ```bash
-npm test          # 53 tests: isolation, RBAC, auth, pricing, commercial + ops
-npm run test:e2e  # login smoke + lead→job + full operations workflow in-browser
+npm test          # 57 tests: isolation, RBAC, auth, pricing, commercial, ops, safety
+npm run test:e2e  # smoke + lead→job + operations + full safety workflow in-browser
 ```
 
 > Playwright uses the environment's pre-installed Chromium. If the bundled

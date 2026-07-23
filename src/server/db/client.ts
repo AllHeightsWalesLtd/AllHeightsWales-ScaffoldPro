@@ -71,6 +71,19 @@ export const TENANT_SCOPED_MODELS = new Set<string>([
   "JobPhoto",
   "AttendanceRecord",
   "BreakPeriod",
+  // Phase 4 — safety, compliance, digital twin.
+  "Signature",
+  "SafetyPhoto",
+  "RamsTemplate",
+  "RamsDocument",
+  "RamsVersion",
+  "SafetyBriefing",
+  "Handover",
+  "Scaffold",
+  "ScaffoldTimelineEvent",
+  "Inspection",
+  "Defect",
+  "CorrectiveAction",
 ]);
 
 /** Write operations that place the tenantId inside `data`. */
