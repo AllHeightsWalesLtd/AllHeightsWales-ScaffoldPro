@@ -84,6 +84,19 @@ export const TENANT_SCOPED_MODELS = new Set<string>([
   "Inspection",
   "Defect",
   "CorrectiveAction",
+  // Phase 5 — operations intelligence.
+  "Supplier",
+  "StockItem",
+  "StockMovement",
+  "LoadSheet",
+  "LoadSheetLine",
+  "PurchaseOrder",
+  "PurchaseOrderLine",
+  "PlantItem",
+  "PlantInspection",
+  "VehicleDefect",
+  "VehicleCheck",
+  "FuelLog",
 ]);
 
 /** Write operations that place the tenantId inside `data`. */

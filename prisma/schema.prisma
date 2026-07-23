@@ -75,6 +75,18 @@ model Tenant {
   defects       Defect[]
   correctiveActions CorrectiveAction[]
   safetyPhotos  SafetyPhoto[]
+  suppliers     Supplier[]
+  stockItems    StockItem[]
+  stockMovements StockMovement[]
+  loadSheets    LoadSheet[]
+  loadSheetLines LoadSheetLine[]
+  purchaseOrders PurchaseOrder[]
+  purchaseOrderLines PurchaseOrderLine[]
+  plantItems    PlantItem[]
+  plantInspections PlantInspection[]
+  vehicleDefects VehicleDefect[]
+  vehicleChecks VehicleCheck[]
+  fuelLogs      FuelLog[]
 
   @@index([status])
 }
@@ -491,6 +503,7 @@ model Estimate {
   customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
   site     Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
   quotes   Quote[]
+  jobs     Job[]
 
   @@unique([tenantId, reference])
   @@index([tenantId])
@@ -648,6 +661,7 @@ model Job {
   customer   Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
   site       Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
   quote      Quote?    @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  estimate   Estimate? @relation(fields: [estimateId], references: [id], onDelete: SetNull)
   supervisor Employee? @relation("JobSupervisor", fields: [supervisorEmployeeId], references: [id], onDelete: SetNull)
 
   assignments        JobAssignment[]
@@ -662,6 +676,9 @@ model Job {
   scaffolds          Scaffold[]
   inspections        Inspection[]
   defects            Defect[]
+  loadSheets         LoadSheet[]
+  stockMovements     StockMovement[]
+  fuelLogs           FuelLog[]
 
   @@unique([tenantId, reference])
   @@index([tenantId])
@@ -866,11 +883,23 @@ model Vehicle {
   taxExpiry       DateTime?
   insuranceExpiry DateTime?
 
+  // Phase 5 — fleet management.
+  mileage             Int?
+  fuelType            String?
+  driverEmployeeId    String?
+  serviceIntervalMonths Int?
+  lastServiceAt       DateTime?
+  nextServiceAt       DateTime?
+  purchaseValue       Decimal? @db.Decimal(12, 2)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   assignments VehicleAssignment[]
+  defects     VehicleDefect[]
+  checks      VehicleCheck[]
+  fuelLogs    FuelLog[]
 
   @@unique([tenantId, reference])
   @@index([tenantId])
@@ -928,10 +957,14 @@ model JobMaterial {
   quantity    Decimal @default(1) @db.Decimal(10, 2)
   unit        String?
   allocated   Boolean @default(false)
+  // Phase 5 — link to inventory for reservation.
+  stockItemId String?
+  reservedQuantity Decimal @default(0) @db.Decimal(10, 2)
   createdAt   DateTime @default(now())
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  tenant Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  stockItem StockItem? @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
 
   @@index([tenantId])
   @@index([jobId])
@@ -1414,4 +1447,389 @@ model CorrectiveAction {
 
   @@index([tenantId])
   @@index([defectId])
+}
+
+// ===========================================================================
+// Phase 5 — Operations Intelligence: inventory, load sheets, yard, fleet,
+// plant, procurement, forecasting, cost tracking.
+// All models tenant-owned; register in TENANT_SCOPED_MODELS.
+// ===========================================================================
+
+model Supplier {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stockItems     StockItem[]
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Inventory (stock lines by material type; quantity buckets)
+// ---------------------------------------------------------------------------
+
+model StockItem {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String   // Unique Asset ID
+  qrToken   String   @unique
+
+  category StockCategory
+  name     String
+  unit     String? // e.g. each, m, board
+
+  currentQuantity   Decimal @default(0) @db.Decimal(12, 2)
+  allocatedQuantity Decimal @default(0) @db.Decimal(12, 2)
+  damagedQuantity   Decimal @default(0) @db.Decimal(12, 2)
+  repairQuantity    Decimal @default(0) @db.Decimal(12, 2)
+  minimumQuantity   Decimal @default(0) @db.Decimal(12, 2)
+  // availableQuantity is derived: current - allocated - damaged - repair.
+
+  purchaseValue   Decimal? @db.Decimal(12, 2)
+  replacementCost Decimal? @db.Decimal(12, 2)
+
+  supplierId   String?
+  purchaseDate DateTime?
+  serviceScheduleMonths Int?
+  lastInspectedAt DateTime?
+  inspectionStatus StockInspectionStatus @default(OK)
+  location     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier  Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  movements StockMovement[]
+  loadLines LoadSheetLine[]
+  jobMaterials JobMaterial[]
+  poLines   PurchaseOrderLine[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, category])
+}
+
+enum StockCategory {
+  STANDARD
+  LEDGER
+  TRANSOM
+  BOARD
+  BASE_PLATE
+  SOLE_BOARD
+  JACK
+  BRACE
+  TUBE
+  FITTING
+  GATE
+  LADDER
+  STAIR_TOWER
+  NETTING
+  MONOFLEX
+  SHRINK_WRAP
+  DEBRIS_NETTING
+  ANCILLARY
+}
+
+enum StockInspectionStatus {
+  OK
+  DUE
+  OVERDUE
+}
+
+/// Append-only ledger of every inventory quantity change (event architecture).
+model StockMovement {
+  id        String @id @default(cuid())
+  tenantId  String
+  stockItemId String
+
+  type     StockMovementType
+  quantity Decimal @db.Decimal(12, 2)
+  jobId    String?
+  loadSheetId String?
+  reason   String?
+  actorUserId String?
+  createdAt DateTime @default(now())
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+  job       Job?      @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([stockItemId, createdAt])
+}
+
+enum StockMovementType {
+  RECEIPT
+  RESERVE
+  RELEASE
+  LOAD
+  RETURN
+  DAMAGE
+  REPAIR
+  ADJUST
+  WRITE_OFF
+}
+
+// ---------------------------------------------------------------------------
+// Load sheets
+// ---------------------------------------------------------------------------
+
+model LoadSheet {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  jobId      String
+  vehicleId  String?
+  driverEmployeeId     String?
+  supervisorEmployeeId String?
+  loadedByUserId String?
+
+  status     LoadSheetStatus @default(DRAFT)
+  loadTime   DateTime?
+  returnTime DateTime?
+  notes      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    Job             @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  lines  LoadSheetLine[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([jobId])
+}
+
+enum LoadSheetStatus {
+  DRAFT
+  LOADED
+  ON_SITE
+  PARTIALLY_RETURNED
+  RETURNED
+}
+
+model LoadSheetLine {
+  id        String @id @default(cuid())
+  tenantId  String
+  loadSheetId String
+  stockItemId String
+
+  quantity         Decimal @db.Decimal(12, 2)
+  returnedQuantity Decimal @default(0) @db.Decimal(12, 2)
+  damagedQuantity  Decimal @default(0) @db.Decimal(12, 2)
+  missingQuantity  Decimal @default(0) @db.Decimal(12, 2)
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  loadSheet LoadSheet @relation(fields: [loadSheetId], references: [id], onDelete: Cascade)
+  stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([loadSheetId])
+}
+
+// ---------------------------------------------------------------------------
+// Procurement
+// ---------------------------------------------------------------------------
+
+model PurchaseOrder {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+
+  supplierId String
+  status     PurchaseOrderStatus @default(DRAFT)
+  expectedDate DateTime?
+  notes      String?
+  createdByUserId String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  tenant   Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier Supplier           @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  lines    PurchaseOrderLine[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+  @@index([tenantId, status])
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SENT
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrderLine {
+  id        String @id @default(cuid())
+  tenantId  String
+  purchaseOrderId String
+  stockItemId String?
+
+  description String
+  quantity    Decimal @db.Decimal(12, 2)
+  unitCost    Decimal @default(0) @db.Decimal(12, 2)
+  receivedQuantity Decimal @default(0) @db.Decimal(12, 2)
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  order  PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  stockItem StockItem? @relation(fields: [stockItemId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([purchaseOrderId])
+}
+
+// ---------------------------------------------------------------------------
+// Plant & equipment (LOLER / PUWER / service / calibration)
+// ---------------------------------------------------------------------------
+
+model PlantItem {
+  id        String @id @default(cuid())
+  tenantId  String
+  reference String
+  qrToken   String? @unique
+
+  type         PlantType
+  name         String
+  serialNumber String?
+  supplierId   String?
+  purchaseDate DateTime?
+  purchaseValue Decimal? @db.Decimal(12, 2)
+  location     String?
+  available    Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant      Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  inspections PlantInspection[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId])
+}
+
+enum PlantType {
+  FORKLIFT
+  GENERATOR
+  LIFTING_EQUIPMENT
+  POWER_TOOL
+  TELEHANDLER
+  OTHER
+}
+
+model PlantInspection {
+  id        String @id @default(cuid())
+  tenantId  String
+  plantItemId String
+
+  type    PlantInspectionType
+  status  PlantInspectionStatus @default(SCHEDULED)
+  inspectedAt DateTime?
+  dueAt   DateTime
+  certificateRef String?
+  notes   String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plant  PlantItem @relation(fields: [plantItemId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([tenantId, dueAt])
+  @@index([plantItemId])
+}
+
+enum PlantInspectionType {
+  LOLER
+  PUWER
+  SERVICE
+  CALIBRATION
+  PAT
+}
+
+enum PlantInspectionStatus {
+  SCHEDULED
+  PASSED
+  FAILED
+}
+
+// ---------------------------------------------------------------------------
+// Fleet extras
+// ---------------------------------------------------------------------------
+
+model VehicleDefect {
+  id        String @id @default(cuid())
+  tenantId  String
+  vehicleId String
+
+  description String
+  severity    String? // minor / major / critical
+  status      VehicleDefectStatus @default(REPORTED)
+  reportedByUserId String?
+  reportedAt  DateTime @default(now())
+  resolvedAt  DateTime?
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([vehicleId])
+}
+
+enum VehicleDefectStatus {
+  REPORTED
+  IN_REPAIR
+  RESOLVED
+}
+
+model VehicleCheck {
+  id        String @id @default(cuid())
+  tenantId  String
+  vehicleId String
+
+  checkedByUserId String?
+  mileage Int?
+  passed  Boolean @default(true)
+  notes   String?
+  checkedAt DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([vehicleId])
+}
+
+model FuelLog {
+  id        String @id @default(cuid())
+  tenantId  String
+  vehicleId String
+  jobId     String?
+
+  litres  Decimal? @db.Decimal(10, 2)
+  cost    Decimal  @default(0) @db.Decimal(10, 2)
+  mileage Int?
+  filledAt DateTime @default(now())
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  job     Job?    @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId])
+  @@index([vehicleId])
 }

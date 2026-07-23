@@ -6,8 +6,11 @@ import { listEmployees } from "@/server/workforce/employees";
 import { listVehicles } from "@/server/fleet/vehicles";
 import { listRamsForJob } from "@/server/safety/rams";
 import { listBriefingsForJob } from "@/server/safety/briefings";
+import { listStock } from "@/server/inventory/inventory";
+import { computeJobProfit, type JobProfit } from "@/server/jobs/profitability";
 import { forTenant } from "@/server/db/client";
 import { SafetyPanel } from "./SafetyPanel";
+import { LogisticsPanel } from "./LogisticsPanel";
 import { hasPermission } from "@/server/rbac/authorize";
 import { PERMISSIONS } from "@/server/rbac/roles";
 import { PageHeader, Card, Badge, SubmitButton } from "@/components/ui";
@@ -59,6 +62,20 @@ export default async function JobDashboardPage({
     : [[], [], null];
   const hasHandover =
     (await forTenant(actor.tenantId!).handover.count({ where: { jobId: id } })) > 0;
+
+  // Logistics + profitability data.
+  const canManageJob = hasPermission(actor, PERMISSIONS.JOB_MANAGE);
+  const canFinance = hasPermission(actor, PERMISSIONS.FINANCE_VIEW);
+  const db2 = forTenant(actor.tenantId!);
+  const [jobMaterials, loadSheets, stockRows] = await Promise.all([
+    db2.jobMaterial.findMany({ where: { jobId: id, stockItemId: { not: null } }, include: { stockItem: { select: { name: true } } } }),
+    db2.loadSheet.findMany({ where: { jobId: id }, orderBy: { createdAt: "desc" }, select: { id: true, reference: true, status: true } }),
+    canManageJob ? listStock(actor) : Promise.resolve([]),
+  ]);
+  let jobProfit: JobProfit | null = null;
+  if (canFinance) {
+    jobProfit = await computeJobProfit(actor, id).catch(() => null);
+  }
 
   const empOptions = employees.map((e) => ({
     id: e.id,
@@ -186,6 +203,16 @@ export default async function JobDashboardPage({
               hasHandover={hasHandover}
             />
           ) : null}
+
+          <LogisticsPanel
+            jobId={job.id}
+            canManage={canManageJob}
+            materials={jobMaterials.map((m) => ({ id: m.id, name: m.stockItem?.name ?? m.description, quantity: Number(m.quantity), reserved: Number(m.reservedQuantity) }))}
+            stock={stockRows.map((s) => ({ id: s.id, label: `${s.name} (${s.availableQuantity} avail)` }))}
+            vehicles={vehOptions.map((v) => ({ id: v.id, label: v.label }))}
+            loadSheets={loadSheets}
+            profit={jobProfit}
+          />
         </div>
 
         {/* Right column: scheduling, progress, attendance, timeline */}

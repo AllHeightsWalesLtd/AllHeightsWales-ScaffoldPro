@@ -21,9 +21,14 @@ First tenant: **All Heights Wales Ltd**.
 >   signatures, toolbox talks, digital handovers, the scaffold digital twin with
 >   QR scafftags, inspections with auto-scheduling, defect management, and a live
 >   compliance dashboard. See [`docs/PHASE_4.md`](docs/PHASE_4.md).
+> - **Phase 5 (operations intelligence)** — full material management with a
+>   movement ledger, load sheets, digital yard, fleet & plant management,
+>   procurement, material forecasting, live job profitability, a company-wide
+>   live operations dashboard, and reserve/release automations. See
+>   [`docs/PHASE_5.md`](docs/PHASE_5.md).
 >
-> Later phases (materials/yard/fleet, invoicing, AI) follow. See the full plan
-> in [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md).
+> Later phases (invoicing & payments, customer portal, AI) follow. See the full
+> plan in [`docs/ARCHITECTURE_AUDIT.md`](docs/ARCHITECTURE_AUDIT.md).
 
 ## Stack
 
@@ -104,8 +109,8 @@ All seeded users share the password `Password123!`.
 ## Testing
 
 ```bash
-npm test          # 57 tests: isolation, RBAC, auth, pricing, commercial, ops, safety
-npm run test:e2e  # smoke + lead→job + operations + full safety workflow in-browser
+npm test          # 61 tests: isolation, RBAC, auth, pricing, commercial, ops, safety, inventory
+npm run test:e2e  # smoke + lead→job + operations + safety + logistics workflows in-browser
 ```
 
 > Playwright uses the environment's pre-installed Chromium. If the bundled

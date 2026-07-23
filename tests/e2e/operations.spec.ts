@@ -53,15 +53,9 @@ test("schedule → crew → vehicle → clock in → progress → complete", asy
   test.setTimeout(90_000);
   await login(page);
 
-  // Create an isolated worker for this run so attendance state never collides
-  // with other runs (a worker already clocked in elsewhere cannot re-clock in).
-  const workerLast = `Worker${Date.now()}`;
-  await page.goto("/workers/new");
-  await page.getByLabel("First name").fill("E2E");
-  await page.getByLabel("Last name").fill(workerLast);
-  await page.getByLabel("Job role").fill("Scaffolder");
-  await page.getByRole("button", { name: "Add worker" }).click();
-  await page.waitForURL(/\/workers\/[a-z0-9]+$/i);
+  // Use the seeded "Alex Apprentice" — only this spec touches their attendance
+  // and it clocks out at the end, so state stays clean across runs.
+  const workerName = "Alex Apprentice";
 
   await createAcceptedJob(page);
 
@@ -76,10 +70,10 @@ test("schedule → crew → vehicle → clock in → progress → complete", asy
   await page.getByRole("button", { name: "Schedule job" }).click();
   await expect(page.getByText("Scheduled", { exact: false }).first()).toBeVisible();
 
-  // Allocate our isolated crew member.
-  await page.locator("label", { hasText: workerLast }).getByRole("checkbox").check();
+  // Allocate the crew member.
+  await page.locator("label", { hasText: workerName }).getByRole("checkbox").check();
   await page.getByRole("button", { name: "Allocate selected" }).click();
-  await expect(page.getByText(workerLast).first()).toBeVisible();
+  await expect(page.getByText(workerName).first()).toBeVisible();
 
   // Allocate a vehicle.
   await page.locator('select[name="vehicleId"]').selectOption({ index: 1 });

@@ -182,6 +182,49 @@ async function main() {
     });
   }
 
+  // --- Phase 5: opening stock + a supplier ---
+  const supplierExists = await prisma.supplier.findFirst({ where: { tenantId: tenant.id } });
+  if (!supplierExists) {
+    await prisma.supplier.create({
+      data: { tenantId: tenant.id, reference: "SUP-0001", name: "SGB Scaffolding Supplies", contactName: "Trade Desk", email: "sales@sgb.example" },
+    });
+    await prisma.numberSequence.upsert({
+      where: { tenantId_entity: { tenantId: tenant.id, entity: "SUPPLIER" } },
+      update: { next: 2 }, create: { tenantId: tenant.id, entity: "SUPPLIER", next: 2 },
+    });
+  }
+
+  const stockExists = await prisma.stockItem.findFirst({ where: { tenantId: tenant.id } });
+  if (!stockExists) {
+    const lines: { category: "STANDARD" | "LEDGER" | "TRANSOM" | "BOARD" | "FITTING" | "BASE_PLATE"; name: string; qty: number; min: number; cost: number; unit: string }[] = [
+      { category: "STANDARD", name: "Standard 3.0m", qty: 800, min: 100, cost: 15, unit: "each" },
+      { category: "LEDGER", name: "Ledger 2.4m", qty: 600, min: 80, cost: 12, unit: "each" },
+      { category: "TRANSOM", name: "Transom 1.2m", qty: 500, min: 80, cost: 9, unit: "each" },
+      { category: "BOARD", name: "Scaffold board 3.9m", qty: 1200, min: 150, cost: 18, unit: "each" },
+      { category: "FITTING", name: "Double coupler", qty: 3000, min: 400, cost: 3, unit: "each" },
+      { category: "BASE_PLATE", name: "Base plate", qty: 400, min: 50, cost: 6, unit: "each" },
+    ];
+    let seq = 1;
+    const { randomBytes } = await import("node:crypto");
+    for (const l of lines) {
+      const reference = `STK-${String(seq++).padStart(4, "0")}`;
+      const item = await prisma.stockItem.create({
+        data: {
+          tenantId: tenant.id, reference, qrToken: randomBytes(16).toString("base64url"),
+          category: l.category, name: l.name, unit: l.unit,
+          currentQuantity: l.qty, minimumQuantity: l.min, replacementCost: l.cost,
+        },
+      });
+      await prisma.stockMovement.create({
+        data: { tenantId: tenant.id, stockItemId: item.id, type: "RECEIPT", quantity: l.qty, reason: "Opening stock" },
+      });
+    }
+    await prisma.numberSequence.upsert({
+      where: { tenantId_entity: { tenantId: tenant.id, entity: "STOCK" } },
+      update: { next: seq }, create: { tenantId: tenant.id, entity: "STOCK", next: seq },
+    });
+  }
+
   console.log("Seed complete.");
   console.log(`Tenant: ${tenant.name} (${tenant.slug})`);
   console.log(`Users: ${TENANT_USERS.length + 1} (password: ${DEV_PASSWORD})`);

@@ -18,6 +18,7 @@ import {
   vehicleBookingConflicts,
   type Conflict,
 } from "@/server/planning/conflicts";
+import { reserveForJob, releaseForJob } from "@/server/inventory/reservations";
 
 /** The operational status flow for Phase 3. */
 export const JOB_STATUS_FLOW: JobStatus[] = [
@@ -66,6 +67,11 @@ export async function setJobStatus(
     targetId: jobId,
     metadata: { from: before.status, to: status },
   });
+
+  // Automation: release reserved materials back to stock on dismantle.
+  if (status === JobStatus.DISMANTLED && before.status !== JobStatus.DISMANTLED) {
+    await releaseForJob(actor, jobId);
+  }
   return job;
 }
 
@@ -111,6 +117,9 @@ export async function scheduleJob(
     targetType: "JOB",
     targetId: jobId,
   });
+
+  // Automation: reserve any stock-linked materials now the job is scheduled.
+  await reserveForJob(actor, jobId);
   return job;
 }
 
