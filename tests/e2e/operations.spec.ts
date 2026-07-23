@@ -53,9 +53,9 @@ test("schedule → crew → vehicle → clock in → progress → complete", asy
   test.setTimeout(90_000);
   await login(page);
 
-  // Use the seeded "Alex Apprentice" — only this spec touches their attendance
+  // Use the seeded "Jac Lewis" — only this spec touches their attendance
   // and it clocks out at the end, so state stays clean across runs.
-  const workerName = "Alex Apprentice";
+  const workerName = "Jac Lewis";
 
   await createAcceptedJob(page);
 
@@ -66,7 +66,7 @@ test("schedule → crew → vehicle → clock in → progress → complete", asy
   await expect(page.getByText("Awaiting scheduling").first()).toBeVisible();
 
   // Schedule (defaults are pre-filled) with the seeded supervisor.
-  await page.locator('select[name="supervisorEmployeeId"]').selectOption({ label: "Sam Supervisor" });
+  await page.locator('select[name="supervisorEmployeeId"]').selectOption({ label: "Owen Davies" });
   await page.getByRole("button", { name: "Schedule job" }).click();
   await expect(page.getByText("Scheduled", { exact: false }).first()).toBeVisible();
 

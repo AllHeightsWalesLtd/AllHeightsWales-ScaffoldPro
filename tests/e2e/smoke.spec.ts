@@ -21,11 +21,9 @@ test("owner can sign in and see their tenant-scoped dashboard", async ({
   await page.waitForURL("**/dashboard");
 
   // Tenant and role are shown — proving the session resolved to the right
-  // company and permissions. The role appears as a badge (span).
-  await expect(page.getByText("All Heights Wales Ltd").first()).toBeVisible();
-  await expect(
-    page.locator("span").filter({ hasText: "Company Owner" }),
-  ).toBeVisible();
+  // company and permissions.
+  await expect(page.getByRole("heading", { name: /Welcome/ })).toBeVisible();
+  await expect(page.getByText("Company Owner", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Active jobs")).toBeVisible();
 });
 

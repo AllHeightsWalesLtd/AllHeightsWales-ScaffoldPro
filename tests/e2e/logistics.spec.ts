@@ -67,7 +67,7 @@ test("add stock → reserve on schedule → load sheet → load → return", asy
   await expect(page.getByText("0/40 reserved")).toBeVisible();
 
   // Schedule → auto-reserve.
-  await page.locator('select[name="supervisorEmployeeId"]').selectOption({ label: "Sam Supervisor" });
+  await page.locator('select[name="supervisorEmployeeId"]').selectOption({ label: "Owen Davies" });
   await page.getByRole("button", { name: "Schedule job" }).click();
   await expect(page.getByText("40/40 reserved")).toBeVisible();
 

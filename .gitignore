@@ -35,3 +35,6 @@ yarn-error.log*
 
 # prisma
 /prisma/*.db
+
+# Generated review walkthrough (regenerate: node scripts/build-artifact.mjs)
+/docs/review/walkthrough.html

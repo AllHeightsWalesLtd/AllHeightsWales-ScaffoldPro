@@ -56,7 +56,7 @@ test("RAMS → approve → sign → toolbox → handover → twin → inspection
   await login(page);
 
   // Use the seeded worker (safety flow has no attendance, so no state clash).
-  const workerName = "Scott Scaffolder";
+  const workerName = "Scott Williams";
   await createAcceptedJob(page);
 
   // Open the job and schedule + allocate crew.
@@ -64,7 +64,7 @@ test("RAMS → approve → sign → toolbox → handover → twin → inspection
   await page.getByRole("link", { name: /JOB-\d{4}/ }).first().click();
   await page.waitForURL(/\/jobs\/[a-z0-9]+$/i);
   const jobUrl = page.url();
-  await page.locator('select[name="supervisorEmployeeId"]').selectOption({ label: "Sam Supervisor" });
+  await page.locator('select[name="supervisorEmployeeId"]').selectOption({ label: "Owen Davies" });
   await page.getByRole("button", { name: "Schedule job" }).click();
   await page.locator("label", { hasText: workerName }).getByRole("checkbox").check();
   await page.getByRole("button", { name: "Allocate selected" }).click();
@@ -77,7 +77,7 @@ test("RAMS → approve → sign → toolbox → handover → twin → inspection
 
   // Submit → approve (signed) → worker acknowledges (signed).
   await page.getByRole("button", { name: "Submit for approval" }).click();
-  await page.getByLabel("Approver name").fill("Sam Supervisor");
+  await page.getByLabel("Approver name").fill("Owen Davies");
   await sign(page, "approve-signature");
   await page.getByRole("button", { name: "Approve RAMS" }).click();
   await expect(page.getByText("Approved").first()).toBeVisible();
@@ -116,7 +116,7 @@ test("RAMS → approve → sign → toolbox → handover → twin → inspection
   // Complete the initial inspection → next 7-day auto-scheduled.
   await page.getByRole("link", { name: /INS-\d{4}/ }).first().click();
   await page.waitForURL(/\/inspections\/[a-z0-9]+$/i);
-  await page.locator('input[name="signerName"]').fill("Sam Supervisor");
+  await page.locator('input[name="signerName"]').fill("Owen Davies");
   await sign(page, "inspection-signature");
   await page.getByRole("button", { name: "Complete inspection" }).click();
   await page.waitForURL(/\/scaffolds\/[a-z0-9]+$/i);

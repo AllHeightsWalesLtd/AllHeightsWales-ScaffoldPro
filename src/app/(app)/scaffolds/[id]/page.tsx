@@ -44,7 +44,9 @@ export default async function ScaffoldPage({
         subtitle={<>{s.job.customer.name} · <Link href={`/jobs/${s.job.id}`} className="text-brand-700 hover:underline">{s.job.reference}</Link></>}
         action={
           <div className="flex items-center gap-2">
-            <Badge tone={compliance.compliant ? "green" : "red"}>{compliance.compliant ? "Compliant" : "Action required"}</Badge>
+            {s.status !== "DISMANTLED" ? (
+              <Badge tone={compliance.compliant ? "green" : "red"}>{compliance.compliant ? "Compliant" : "Action required"}</Badge>
+            ) : null}
             <Badge tone={STATUS_TONE[s.status] ?? "slate"}>{humanize(s.status)}</Badge>
           </div>
         }
@@ -63,7 +65,7 @@ export default async function ScaffoldPage({
               <Detail label="Hire started" value={s.hireStart ? formatDate(s.hireStart) : "—"} />
               {canFinance ? <Detail label="Contract value" value={formatMoney(Number(s.job.contractValue))} /> : null}
             </dl>
-            {!compliance.compliant ? (
+            {!compliance.compliant && s.status !== "DISMANTLED" ? (
               <ul className="mt-3 space-y-1 rounded-lg bg-red-50 p-2 text-xs text-red-700">
                 {compliance.reasons.map((r, i) => <li key={i}>⚠ {r}</li>)}
               </ul>

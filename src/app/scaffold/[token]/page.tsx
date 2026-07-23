@@ -30,9 +30,15 @@ export default async function PublicScaffoldPage({
                 <p className="font-mono font-semibold">{s.reference}</p>
               </div>
               <span
-                className={`rounded-full px-3 py-1 text-sm font-semibold ${s.compliant ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}
+                className={`rounded-full px-3 py-1 text-sm font-semibold ${
+                  s.status === "DISMANTLED"
+                    ? "bg-slate-100 text-slate-600"
+                    : s.compliant
+                      ? "bg-emerald-100 text-emerald-700"
+                      : "bg-red-100 text-red-700"
+                }`}
               >
-                {s.compliant ? "Safe to use" : "Do not use — contact office"}
+                {s.status === "DISMANTLED" ? "Removed — off hire" : s.compliant ? "Safe to use" : "Do not use — contact office"}
               </span>
             </div>
 
